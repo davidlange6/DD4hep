@@ -94,6 +94,37 @@ namespace  {
     long                m_debug { 0 };
     /// Per-volume cache: does this volume's subtree contain any dd4hep-sensitive volumes?
     std::unordered_map<TGeoVolume*, bool> m_has_sensitive;
+
+    /// Hash of a placement chain (sequence of node pointers)
+    struct ChainHash {
+      std::size_t operator()(const Chain& c) const noexcept {
+        std::size_t h = c.size();
+        for( const TGeoNode* n : c )  // boost::hash_combine; 0x9e37... = 2^64/golden ratio, scatters bits
+          h ^= std::hash<const TGeoNode*>()(n) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+        return h;
+      }
+    };
+    /// Index of the assembly imprints of one volume: placement chain -> Geant4 physical volume
+    typedef std::unordered_map<Chain, const G4VPhysicalVolume*, ChainHash> ImprintIndex;
+    /// Lazily built imprint indices (replaces a linear scan over all imprints for every sensitive entry)
+    std::unordered_map<const TGeoVolume*, ImprintIndex> m_imprint_index;
+
+    /// Find the imprint of 'vol' placed by exactly the chain 'control'. nullptr if none.
+    const G4VPhysicalVolume* find_imprint(Volume vol, const Chain& control)  {
+      auto it = m_imprint_index.find(vol.ptr());
+      if( it == m_imprint_index.end() )  {
+        ImprintIndex index;
+        auto iVolImp = m_geo.g4VolumeImprints.find(vol);
+        if( iVolImp != m_geo.g4VolumeImprints.end() )  {
+          index.reserve(iVolImp->second.size());
+          for( const auto& imp : iVolImp->second )
+            index.emplace(imp.first, imp.second);
+        }
+        it = m_imprint_index.emplace(vol.ptr(), std::move(index)).first;
+      }
+      auto found = it->second.find(control);
+      return found == it->second.end() ? nullptr : found->second;
+    }
     
     /// Default constructor
     Populator(const Detector& description, Geant4GeometryInfo& g, long dbg)
@@ -229,20 +260,13 @@ namespace  {
           }
           control.insert(control.begin(),node);
           vol = Volume(node->GetVolume());
-          auto iVolImp = m_geo.g4VolumeImprints.find(vol);
-          if ( iVolImp != m_geo.g4VolumeImprints.end() )  {
-            for(const auto& imp : iVolImp->second )  {
-              const auto& c = imp.first;
-              if ( c.size() <= control.size() && control == c )  {
-                path.emplace_back(imp.second);
-                if ( isActivePrintLevel(print_chain) )
-                  printout(print_chain, "Geant4VolumeManager", "+++     Chain: Node OK: %s %s -> %s",
-                           node->GetName(), detail::tools::placementPath(c,false).c_str(),
-                           imp.second->GetName().c_str());
-                control.clear();
-                break;
-              }
-            }
+          if ( const G4VPhysicalVolume* imp = find_imprint(vol, control) )  {
+            path.emplace_back(imp);
+            if ( isActivePrintLevel(print_chain) )
+              printout(print_chain, "Geant4VolumeManager", "+++     Chain: Node OK: %s %s -> %s",
+                       node->GetName(), detail::tools::placementPath(control,false).c_str(),
+                       imp->GetName().c_str());
+            control.clear();
           }
         }
         if ( control.empty() )  {
