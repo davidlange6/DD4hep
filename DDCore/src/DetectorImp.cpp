@@ -22,6 +22,7 @@
 
 #include <DD4hep/InstanceCount.h>
 #include <DD4hep/detail/ObjectsInterna.h>
+#include <DD4hep/detail/AlignmentsInterna.h>
 #include <DD4hep/detail/DetectorInterna.h>
 #include <DD4hep/detail/VolumeManagerInterna.h>
 #include <DD4hep/detail/OpticalSurfaceManagerInterna.h>
@@ -754,8 +755,15 @@ void DetectorImp::releaseRootGeometry()   {
   VolumeID first = 0;
   bool found = false;
   collectVolumes(volmgr, elements, first, found);
+  // Keep their world transformations; drop the nominal alignments computed only for this
+  std::set<DetElement::Object*> computed;
   for ( auto* e : elements )   {
-    DetElement(e).nominal();
+    if ( !e->nominal.isValid() ) computed.insert(e);
+    if ( !e->worldTransform )
+      e->worldTransform = new DetElementWorldTransform(DetElement(e).nominal().worldTransformation());
+  }
+  for ( auto* e : computed )   {
+    detail::destroyHandle(e->nominal);
   }
   // Handles to objects owned by the ROOT geometry
   m_worldVol.clear();
@@ -774,7 +782,7 @@ void DetectorImp::releaseRootGeometry()   {
 #if defined(__GLIBC__)
   ::malloc_trim(0);
 #endif
-  printout(INFO, "DD4hep", "++ Released the ROOT geometry, keeping %ld DetElement positions [%.2f s].",
+  printout(INFO, "DD4hep", "++ Released the ROOT geometry, keeping %ld DetElement world transformations [%.2f s].",
            long(elements.size()), std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
 }
 

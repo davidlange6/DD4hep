@@ -364,6 +364,11 @@ Position VolumeManagerContext::localToElement(const Position& local)  const   {
 Position VolumeManagerContext::localToWorld(const double local[3])  const   {
   double elt[3];
   toElement().LocalToMaster(local, elt);
+  if ( const auto* trafo = element.ptr()->worldTransform )  {
+    double world[3];
+    trafo->localToWorld(elt, world);
+    return { world[0], world[1], world[2] };
+  }
   return element.nominal().localToWorld(elt);
 }
 
@@ -376,17 +381,24 @@ Position VolumeManagerContext::localToWorld(const Position& local)  const   {
 
 /// Transform world coordinates to the DetElement coordinates
 Position VolumeManagerContext::worldToElement(const double world[3])  const    {
-  return element.nominal().worldToLocal(world);
+  double elt[3];
+  worldToElement(world, elt);
+  return { elt[0], elt[1], elt[2] };
 }
 
 /// Transform world coordinates to the DetElement coordinates
 Position VolumeManagerContext::worldToElement(const Position& world)  const    {
-  return element.nominal().worldToLocal(world);
+  double global[3];
+  world.GetCoordinates(global);
+  return worldToElement(global);
 }
 
 /// Transform world coordinates to the DetElement coordinates
 void VolumeManagerContext::worldToElement(const double world[3], double elt[3])  const    {
-  element.nominal().worldToLocal(world, elt);
+  if ( const auto* trafo = element.ptr()->worldTransform )
+    trafo->worldToLocal(world, elt);
+  else
+    element.nominal().worldToLocal(world, elt);
 }
 
 /// Transform world coordinates to the local coordinates

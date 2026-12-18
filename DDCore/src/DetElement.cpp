@@ -215,6 +215,9 @@ Alignment DetElement::nominal() const   {
   // The lock is recursive since computeIdeal accesses the nominal alignment of the parent
   std::lock_guard<std::recursive_mutex> lock(s_detelement_lock);
   if ( !o->nominal.isValid() )   {
+    if ( o->worldTransform )   {
+      except("DetElement", "++ %s: no nominal alignment after the ROOT geometry was released.", path().c_str());
+    }
     Alignment cond = AlignmentCondition("nominal");
     cond->values().detector = *this;
     //o->flag |= Object::HAVE_WORLD_TRAFO;

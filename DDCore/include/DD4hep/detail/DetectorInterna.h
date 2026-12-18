@@ -78,6 +78,22 @@ namespace dd4hep {
    *
    *  \ingroup DD4HEP        \ingroup DD4HEP_CORE
    */
+  /// World transformation of a detector element, kept when the ROOT geometry is released
+  /** Same arithmetic as TGeoMatrix::LocalToMaster/MasterToLocal, in less memory than the nominal alignment. */
+  class DetElementWorldTransform {
+  public:
+    double rotation[9];
+    double translation[3];
+    bool   identity;
+    bool   rotated;
+    /// Initializing constructor
+    explicit DetElementWorldTransform(const TGeoMatrix& matrix);
+    /// Transform local coordinates of the detector element to world coordinates
+    void localToWorld(const double local[3], double world[3])  const;
+    /// Transform world coordinates to local coordinates of the detector element
+    void worldToLocal(const double world[3], double local[3])  const;
+  };
+
   class DetElementObject : public NamedObject, public ObjectExtensions {
   public:
     // Type definitions.
@@ -140,6 +156,8 @@ namespace dd4hep {
 
     /// Global alignment data
     Ref_t               global_alignment;
+    /// World transformation kept when the ROOT geometry is released (else null)
+    const DetElementWorldTransform* worldTransform = nullptr;  //! not persistent
     //@}
 
   private:

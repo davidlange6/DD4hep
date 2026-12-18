@@ -24,6 +24,8 @@
 #include <TGeoMatrix.h>
 #include <TGeoManager.h>
 
+#include <algorithm>
+
 using namespace dd4hep;
 
 using PlacementPath = detail::tools::PlacementPath;
@@ -84,8 +86,46 @@ DetElementObject::DetElementObject(const std::string& nam, int ident)
   InstanceCount::increment(this);
 }
 
+/// Initializing constructor
+DetElementWorldTransform::DetElementWorldTransform(const TGeoMatrix& matrix)
+  : identity(matrix.IsIdentity()), rotated(matrix.IsRotation())
+{
+  std::copy_n(matrix.GetRotationMatrix(), 9, rotation);
+  std::copy_n(matrix.GetTranslation(), 3, translation);
+}
+
+/// Transform local coordinates of the detector element to world coordinates
+void DetElementWorldTransform::localToWorld(const double local[3], double world[3])  const  {
+  if ( identity )  {
+    std::copy_n(local, 3, world);
+    return;
+  }
+  if ( !rotated )  {
+    for ( int i = 0; i < 3; ++i ) world[i] = translation[i] + local[i];
+    return;
+  }
+  for ( int i = 0; i < 3; ++i )
+    world[i] = translation[i] + local[0]*rotation[3*i] + local[1]*rotation[3*i+1] + local[2]*rotation[3*i+2];
+}
+
+/// Transform world coordinates to local coordinates of the detector element
+void DetElementWorldTransform::worldToLocal(const double world[3], double local[3])  const  {
+  if ( identity )  {
+    std::copy_n(world, 3, local);
+    return;
+  }
+  const double mt[3] = { world[0] - translation[0], world[1] - translation[1], world[2] - translation[2] };
+  if ( !rotated )  {
+    std::copy_n(mt, 3, local);
+    return;
+  }
+  for ( int i = 0; i < 3; ++i )
+    local[i] = mt[0]*rotation[i] + mt[1]*rotation[i+3] + mt[2]*rotation[i+6];
+}
+
 /// Internal object destructor: release extension object(s)
 DetElementObject::~DetElementObject() {
+  delete worldTransform;
   detail::destroyHandles(children);
   detail::destroyHandle (nominal);
   detail::destroyHandle (survey);
