@@ -134,6 +134,9 @@ namespace dd4hep {
       {
         return false;
       }
+      /// Take from the geometry what is needed later, before the ROOT geometry is released
+      /// (volumeID: any sensitive volume of the subdetector)
+      virtual void prepareGeometryRelease(const VolumeID& /* volumeID */) const {}
 
     protected:
       /// Default constructor used by derived classes passing the encoding string

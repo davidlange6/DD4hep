@@ -646,6 +646,12 @@ class DD4hepSimulation(object):
         g4gps.generator()  # Initialize GPS and register UI commands
         logger.debug("Initialized GPS generator")
 
+    if self.geometry.releaseRootGeometry:
+      if self.numberOfThreads > 1:
+        logger.warning("geometry.releaseRootGeometry is ignored with more than one thread")
+      else:
+        kernel.detectorDescription().releaseRootGeometry()
+
     startUpTime, _sysTime, _cuTime, _csTime, _elapsedTime = os.times()
 
     exitCode = 0

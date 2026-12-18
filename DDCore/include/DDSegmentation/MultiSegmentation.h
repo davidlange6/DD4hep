@@ -79,6 +79,8 @@ namespace dd4hep {
           \return vector<double> in natural order of dimensions, e.g., dx/dy/dz, or dr/r*dPhi
       */
       virtual std::vector<double> cellDimensions(const CellID& cellID) const  override;
+      /// Take from the geometry what is needed later, before the ROOT geometry is released
+      virtual void prepareGeometryRelease(const VolumeID& volumeID) const  override;
 
       /// Set the underlying decoder
       virtual void setDecoder(const BitFieldCoder* decoder)  override;

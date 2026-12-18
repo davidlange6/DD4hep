@@ -31,6 +31,11 @@
 // C/C++ include files
 #include <iostream>
 #include <stdexcept>
+#include <chrono>
+#include <set>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 #include <cerrno>
 #include <cstdlib>
 #include <mutex>
@@ -217,12 +222,12 @@ DetectorImp::DetectorImp(const std::string& name)
 /// Standard destructor
 DetectorImp::~DetectorImp() {
   DetectorGuard(this).lock(gGeoManager);
-  if ( m_manager )  {
+  {
     std::lock_guard<std::recursive_mutex> lock(detector_instances().lock);
-    if ( m_manager == gGeoManager ) gGeoManager = nullptr;
+    if ( m_manager && m_manager == gGeoManager ) gGeoManager = nullptr;
     Detector* description = detector_instances().get(GetName());
     if ( description )   {
-      detector_instances().remove(m_manager->GetName());
+      detector_instances().remove(GetName());
     }
   }
   delete m_surfaceManager;
@@ -706,6 +711,73 @@ namespace {
 }
 
 /// Finalize/close the geometry
+/// Access the geometry manager of this instance
+TGeoManager& DetectorImp::manager() const   {
+  if ( !m_manager )   {
+    except("DD4hep", "++ The ROOT geometry of %s was released.", GetName());
+  }
+  return *m_manager;
+}
+
+namespace {
+  /// Collect the DetElements a volume manager refers to, and the first volume ID
+  void collectVolumes(VolumeManager mgr, std::set<DetElement::Object*>& elements, VolumeID& first, bool& found)  {
+    for ( const auto& v : mgr.ptr()->volumes )  {
+      elements.insert(v.second->element.ptr());
+      if ( !found ) first = v.first, found = true;
+    }
+    for ( const auto& m : mgr.ptr()->managers )
+      collectVolumes(m.second, elements, first, found);
+    for ( const auto& m : mgr.ptr()->subdetectors )
+      collectVolumes(m.second, elements, first, found);
+  }
+}
+
+/// Delete the ROOT geometry, keeping what is needed to compute hit positions
+void DetectorImp::releaseRootGeometry()   {
+  if ( !m_manager )   {
+    return;
+  }
+  auto start = std::chrono::steady_clock::now();
+  VolumeManager volmgr = VolumeManager::getVolumeManager(*this);
+  // Compute the positions of the DetElements of sensitive volumes and let the segmentations prepare
+  std::set<DetElement::Object*> elements;
+  for ( const auto& [det, submgr] : volmgr.ptr()->subdetectors )   {
+    VolumeID first = 0;
+    bool found = false;
+    collectVolumes(submgr, elements, first, found);
+    SensitiveDetector sd = sensitiveDetector(det.name());
+    if ( found && sd.isValid() && sd.readout().isValid() && sd.readout().segmentation().isValid() )  {
+      sd.readout().segmentation().segmentation()->prepareGeometryRelease(first);
+    }
+  }
+  VolumeID first = 0;
+  bool found = false;
+  collectVolumes(volmgr, elements, first, found);
+  for ( auto* e : elements )   {
+    DetElement(e).nominal();
+  }
+  // Handles to objects owned by the ROOT geometry
+  m_worldVol.clear();
+  m_trackingVol.clear();
+  m_parallelWorldVol.clear();
+  m_materialAir.clear();
+  m_materialVacuum.clear();
+  {
+    std::lock_guard<std::recursive_mutex> lock(detector_instances().lock);
+    TGeoManager* mgr = m_manager;
+    m_manager = nullptr;
+    gGeoManager = mgr;
+    delete mgr;
+    gGeoManager = nullptr;
+  }
+#if defined(__GLIBC__)
+  ::malloc_trim(0);
+#endif
+  printout(INFO, "DD4hep", "++ Released the ROOT geometry, keeping %ld DetElement positions [%.2f s].",
+           long(elements.size()), std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+}
+
 void DetectorImp::endDocument(bool close_geometry)    {
   const char* option = (close_geometry) ? "close" : nullptr;
   this->endDocument(option);

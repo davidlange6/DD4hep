@@ -93,6 +93,15 @@ namespace dd4hep {
       throw std::string("Invalid sub-segmentation identifier!");
     }
      
+    /// Take from the geometry what is needed later, before the ROOT geometry is released
+    void MultiSegmentation::prepareGeometryRelease(const VolumeID& volumeID) const {
+      for( const auto& e : m_segmentations )  {
+        VolumeID vid = volumeID;
+        if ( m_discriminator ) m_discriminator->set(vid, e.key_min);
+        e.segmentation->prepareGeometryRelease(vid);
+      }
+    }
+
     /// determine the position based on the cell ID
     Vector3D MultiSegmentation::position(const CellID& cID) const {
       return subsegmentation(cID).position(cID);

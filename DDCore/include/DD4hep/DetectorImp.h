@@ -154,9 +154,9 @@ namespace dd4hep {
     virtual Volume pickMotherVolume(const DetElement& sd) const  override;
 
     /// Access the geometry manager of this instance
-    virtual TGeoManager& manager() const   override  {
-      return *m_manager;
-    }
+    virtual TGeoManager& manager() const   override;
+    /// Delete the ROOT geometry, keeping what is needed to compute hit positions
+    virtual void releaseRootGeometry()  override;
     /// Access to properties
     Properties& properties() const  override {
       return *(Properties*)&m_properties;

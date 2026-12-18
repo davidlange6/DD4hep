@@ -119,6 +119,9 @@ namespace dd4hep {
     virtual State state()  const = 0;
     /// Access the geometry manager of this instance
     virtual TGeoManager& manager() const = 0;
+    /// Delete the ROOT geometry, keeping what is needed to compute hit positions
+    /** Volumes, placements and manager() cannot be used afterwards. */
+    virtual void releaseRootGeometry() = 0;
     /// Access to properties map
     virtual Properties& properties() const = 0;
     /// Return handle to material describing air

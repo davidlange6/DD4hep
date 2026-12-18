@@ -38,7 +38,21 @@ class Geometry(ConfigHelper):
 
     self._regexSDDict = {}
 
+    self._releaseRootGeometry = False
+
     self._closeProperties()
+
+  @property
+  def releaseRootGeometry(self):
+    """Delete the ROOT geometry before the run to save memory (single-threaded only)"""
+    return self._releaseRootGeometry
+
+  @releaseRootGeometry.setter
+  def releaseRootGeometry(self, val):
+    try:
+      self._releaseRootGeometry = ConfigHelper.makeBool(val)
+    except RuntimeError:
+      raise RuntimeError("malformed input '%s' for geometry.releaseRootGeometry" % val)
 
   @property
   def regexSensitiveDetector(self):
